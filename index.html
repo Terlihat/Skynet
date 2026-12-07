@@ -4,14 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#3b82f6">
-    <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="icon-192.png">
     
-    <title>SKYNET</title>
+    <title>SKYNET — Transfer Data P2P</title>
     
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
     
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -20,14 +18,22 @@
 <body>
 
     <header>
-        <div class="brand"><i class="fa-solid fa-bolt"></i> SKYNET v2.3</div>
+        <div class="brand">
+            <svg class="svg-icon brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            <span>SKYNET <small class="version-badge">v3.0</small></span>
+        </div>
         <div class="header-actions">
-            <button id="update-btn" style="display: none; background: var(--primary-dark); color: white; border: none; padding: 6px 12px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; margin-right: 5px;"><i class="fa-solid fa-arrows-rotate"></i> Update App</button>
-            <button id="install-btn"><i class="fa-solid fa-download"></i> Install App</button>
-			<button class="btn-outline" onclick="toggleScreenShare()" id="btn-screenshare" style="margin-right: 8px; font-size: 0.8rem;">
-				<i class="fa-solid fa-desktop"></i> Layar
-			</button>
-            <button class="theme-btn" id="theme-toggle"><i class="fa-solid fa-moon"></i></button>
+            <button class="btn-header" onclick="toggleScreenShare()" id="btn-screenshare" title="Bagikan Layar">
+                <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                    <line x1="8" y1="21" x2="16" y2="21"></line>
+                    <line x1="12" y1="17" x2="12" y2="21"></line>
+                </svg>
+                <span>Layar</span>
+            </button>
+            <button class="theme-btn" id="theme-toggle" title="Ganti Tema" aria-label="Ganti Tema"></button>
         </div>
     </header>
 
@@ -36,10 +42,35 @@
         <div id="connection-area">
             <div class="card">
                 <h3>ID Perangkat Anda</h3>
-                <div class="id-display" id="my-id">Memuat... <i class="fa-solid fa-circle-notch fa-spin"></i></div>
+                <div class="id-display" id="my-id">
+                    <span class="loading-inline">
+                        Memuat...
+                        <svg class="svg-icon icon-spin" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                        </svg>
+                    </span>
+                </div>
                 <div class="btn-group">
-                    <button class="btn btn-primary" onclick="copyInviteLink()"><i class="fa-solid fa-link"></i> Salin Link</button>
-                    <button class="btn btn-outline" onclick="toggleQR()"><i class="fa-solid fa-qrcode"></i> QR Code</button>
+                    <button class="btn btn-primary" onclick="copyInviteLink()">
+                        <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                        </svg>
+                        <span>Salin Link</span>
+                    </button>
+                    <button class="btn btn-outline" onclick="toggleQR()">
+                        <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                            <path d="M14 14h3v3h-3z"></path>
+                            <path d="M20 14h1v1h-1z"></path>
+                            <path d="M17 20h4v1h-4z"></path>
+                            <path d="M20 17h1v3h-1z"></path>
+                            <path d="M14 20h1v1h-1z"></path>
+                        </svg>
+                        <span>QR Code</span>
+                    </button>
                 </div>
                 <div id="qr-box"><div id="qrcode"></div></div>
             </div>
@@ -48,35 +79,83 @@
                 <h3>Hubungkan Manual</h3>
                 <div class="text-send-area" style="margin-bottom: 0;">
                     <input type="text" id="peer-id-input" class="text-input" placeholder="Masukkan 4 digit ID teman..." inputmode="numeric" pattern="[0-9]*" maxlength="4">
-                    <button class="btn-send-text" onclick="connectManually()" style="background: var(--primary);"><i class="fa-solid fa-plug"></i></button>
+                    <button class="btn-send-text" onclick="connectManually()" title="Hubungkan">
+                        <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22v-5"></path>
+                            <path d="M9 8V2"></path>
+                            <path d="M15 8V2"></path>
+                            <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"></path>
+                        </svg>
+                    </button>
                 </div>
             </div>
-            <div class="card" style="margin-top: 1.2rem; opacity: 0.8;" id="status-wait">
-                <p style="font-size: 0.9rem;"><i class="fa-solid fa-spinner fa-spin"></i> Menunggu koneksi masuk...</p>
+
+            <div class="card status-wait-card" id="status-wait">
+                <p>
+                    <svg class="svg-icon icon-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                    </svg>
+                    <span>Menunggu koneksi masuk...</span>
+                </p>
             </div>
         </div>
 
         <!-- AREA 2: TRANSFER FILE -->
         <div class="card" id="transfer-area">
-            <div class="status-badge"><i class="fa-solid fa-file-shield"></i> Mode Transfer Berkas</div>
+            <div class="status-badge">
+                <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                <span>Mode Transfer Berkas</span>
+            </div>
+
             <div class="file-upload-wrapper" id="drop-zone">
                 <div class="file-upload-ui" id="drop-ui">
-                    <i class="fa-solid fa-cloud-arrow-up"></i><span>Ketuk atau Seret File ke Sini</span>
+                    <svg class="svg-icon upload-hero-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path>
+                        <path d="M12 12v9"></path>
+                        <path d="m16 16-4-4-4 4"></path>
+                    </svg>
+                    <span>Ketuk atau Seret File ke Sini</span>
+                    <small class="upload-hint">Mendukung banyak berkas hingga 2 GB per file</small>
                 </div>
                 <input type="file" id="file-input" multiple>
             </div>
+
             <div class="file-list" id="file-list"></div>
+
             <div class="btn-group">
-                <button class="btn btn-primary" id="send-btn" disabled><i class="fa-solid fa-file-export"></i> Kirim File</button>
-                <button class="btn btn-danger" id="cancel-btn"><i class="fa-solid fa-stop"></i> Batal</button>
+                <button class="btn btn-primary" id="send-btn" disabled>
+                    <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span>Kirim File</span>
+                </button>
+                <button class="btn btn-danger" id="cancel-btn">
+                    <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    </svg>
+                    <span>Batal</span>
+                </button>
             </div>
-            <div class="progress-container" id="progress-container"><div class="progress-bar" id="progress-bar"></div></div>
+
+            <div class="progress-container" id="progress-container">
+                <div class="progress-bar" id="progress-bar"></div>
+            </div>
             <div class="stats-area" id="stats-area">
-                <span id="progress-text">0%</span><span id="speed-text">0 MB/s</span><span id="eta-text">--:--</span>
+                <span id="progress-text">0%</span>
+                <span id="speed-text">0 MB/s</span>
+                <span id="eta-text">--:--</span>
             </div>
+
             <div class="log-area">
                 <h4>Riwayat Berkas Sesi Ini:</h4>
-                <ul class="log-list" id="transfer-log"><li style="opacity: 0.6; font-style: italic;" id="empty-log">Belum ada berkas terkirim/diterima.</li></ul>
+                <ul class="log-list" id="transfer-log">
+                    <li style="opacity: 0.6; font-style: italic;" id="empty-log">Belum ada berkas terkirim/diterima.</li>
+                </ul>
             </div>
         </div>
 
@@ -85,83 +164,64 @@
             <div class="chat-main-container">
                 <div class="chat-box-area" id="chat-box"></div>
                 <div class="chat-input-area">
-                    <input type="text" id="chat-input" class="text-input" placeholder="Tulis pesan rahasia...">
-                    <button class="btn-send-text" id="btn-send-chat" style="padding: 0 1.2rem;"><i class="fa-solid fa-paper-plane"></i></button>
-                </div>
-            </div>
-        </div>
-
-        <!-- AREA 4: GAME ONET 2.0 -->
-        <div class="card" id="game-area">
-            <div class="status-badge" style="background: rgba(139, 92, 246, 0.1); color: #8b5cf6;">
-                <i class="fa-solid fa-gamepad"></i> Onet Multiplayer
-            </div>
-            
-            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem; align-items: center;">
-                <div style="display: flex; flex-direction: column; align-items: flex-start;">
-                    <span id="game-score" style="font-weight: bold; color: var(--primary);">Skor: 0</span>
-                    <span id="combo-text" style="color: #f59e0b; font-weight: 800; font-size: 0.9rem; height: 1.2rem; margin-top: 4px;"></span>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                    <select id="theme-select" class="text-input" style="padding: 6px; width: auto; border-radius: 8px;">
-                        <option value="buah">🍎 Buah</option>
-                        <option value="hewan">🐶 Hewan</option>
-                        <option value="tech">💻 Tech</option>
-                    </select>
-                    <button class="btn-primary" onclick="startNewGame()" style="padding: 8px 12px; border-radius: 8px; border: none; cursor: pointer; color: white;">
-                        <i class="fa-solid fa-play"></i> Mulai
+                    <input type="text" id="chat-input" class="text-input" placeholder="Tulis pesan atau tautan...">
+                    <button class="btn-send-text" id="btn-send-chat" style="padding: 0 1.2rem;" title="Kirim Pesan">
+                        <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
                     </button>
                 </div>
             </div>
-
-            <div id="power-ups-area" style="display: flex; gap: 8px; margin-bottom: 1rem; justify-content: center;">
-                <button class="btn-outline" onclick="usePowerUp('shuffle')" id="btn-shuffle" style="flex:1; padding: 6px; font-size: 0.8rem;"><i class="fa-solid fa-shuffle"></i> Acak (1)</button>
-                <button class="btn-outline" onclick="usePowerUp('hint')" id="btn-hint" style="flex:1; padding: 6px; font-size: 0.8rem;"><i class="fa-solid fa-lightbulb"></i> Petunjuk (1)</button>
-                <button class="btn-outline" onclick="usePowerUp('freeze')" id="btn-freeze" style="flex:1; padding: 6px; font-size: 0.8rem;"><i class="fa-solid fa-snowflake"></i> Bekukan (1)</button>
-            </div>
-
-            <div id="board-wrapper" style="position: relative;">
-                <div class="onet-board" id="onet-board"></div>
-                <svg id="path-svg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; overflow: visible;"></svg>
-            </div>
         </div>
     </div>
-	
-	<div id="video-container" style="display: none; position: fixed; bottom: 80px; right: 20px; width: 280px; background: var(--card-bg); border: 2px solid var(--primary); border-radius: 8px; overflow: hidden; z-index: 9999; box-shadow: var(--shadow); transition: 0.3s;">
-		<div style="background: var(--primary); color: white; padding: 6px 10px; font-size: 0.8rem; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
-			<span><i class="fa-solid fa-broadcast-tower"></i> Live Stream</span>
-			<div>
-				<button onclick="toggleMaximizeVideo()" style="background: none; border: none; color: white; cursor: pointer; font-size: 1rem; margin-right: 10px;"><i id="icon-maximize" class="fa-solid fa-expand"></i></button>
-				<button onclick="closeScreenShare()" style="background: none; border: none; color: white; cursor: pointer; font-size: 1rem;"><i class="fa-solid fa-times"></i></button>
-			</div>
-		</div>
-		<video id="live-video" autoplay playsinline style="width: 100%; height: auto; display: block; background: #000;"></video>
-	</div>
-	
-	<div class="page" id="page-canvas" style="display: none; height: 100vh; flex-direction: column;">
-		<div style="padding: 15px; background: var(--card-bg); border-bottom: 1px solid var(--border-color); display: flex; gap: 12px; align-items: center; z-index: 10;">
-			<input type="color" id="brush-color" value="#3b82f6" style="width: 40px; height: 40px; border: none; cursor: pointer;">
-			<input type="range" id="brush-size" min="1" max="20" value="4" style="flex-grow: 1;">
-			<button class="btn-outline" onclick="clearCanvas(true)" style="padding: 8px 12px; font-size: 0.8rem;"><i class="fa-solid fa-trash"></i> Bersih</button>
-		</div>
-		<div id="canvas-container" style="flex-grow: 1; width: 100%; position: relative; background: #ffffff;">
-			<canvas id="shared-board"></canvas>
-		</div>
-	</div>
 
-    <!-- NAVBAR BAWAH -->
+    <!-- WADAH VIDEO SCREEN SHARE -->
+    <div id="video-container" class="video-popup">
+        <div class="video-header">
+            <span class="video-title">
+                <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+                    <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+                    <circle cx="12" cy="12" r="2"></circle>
+                    <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+                    <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+                </svg>
+                <span>Live Stream</span>
+            </span>
+            <div class="video-controls">
+                <button onclick="toggleMaximizeVideo()" id="btn-maximize-video" title="Perbesar / Perkecil">
+                    <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <polyline points="9 21 3 21 3 15"></polyline>
+                        <line x1="21" y1="3" x2="14" y2="10"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                    </svg>
+                </button>
+                <button onclick="closeScreenShare()" title="Tutup">
+                    <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <video id="live-video" autoplay playsinline></video>
+    </div>
+
+    <!-- NAVBAR BAWAH (FOKUS TRANSFER & OBROLAN) -->
     <nav class="bottom-nav" id="bottom-bar">
         <div class="nav-item active" id="nav-file" onclick="switchPage('file')">
-            <i class="fa-solid fa-folder-open"></i><span>File</span>
+            <svg class="svg-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path>
+            </svg>
+            <span>Transfer File</span>
         </div>
         <div class="nav-item" id="nav-chat" onclick="switchPage('chat')">
-            <i class="fa-solid fa-comments"></i><span>Obrolan</span>
-        </div>
-		<div class="nav-item" id="nav-canvas" onclick="switchPage('canvas')">
-			<i class="fa-solid fa-palette"></i><span>Papan</span>
-		</div>
-        <div class="nav-item" id="nav-game" onclick="switchPage('game')">
-            <i class="fa-solid fa-gamepad"></i><span>Game</span>
+            <svg class="svg-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Obrolan</span>
         </div>
     </nav>
 
