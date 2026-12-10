@@ -52,10 +52,13 @@ let conn = null;
 let myIdStr = "";
 let qrGenerated = false;
 let isConnecting = false;
+let pingInterval = null;
+let isManualDisconnect = false;
 
 const urlParams = new URLSearchParams(window.location.search);
 const autoConnectId = urlParams.get('connect');
 const randomId = Math.floor(1000 + Math.random() * 9000).toString();
+const peerIdInput = document.getElementById('peer-id-input');
 
 peer = new Peer(randomId, { debug: 1 });
 
@@ -107,7 +110,6 @@ function connectManually() {
     setTimeout(() => { isConnecting = false; }, 3000);
 }
 
-const peerIdInput = document.getElementById('peer-id-input');
 if (peerIdInput) {
     peerIdInput.addEventListener('input', (e) => {
         e.target.value = e.target.value.replace(/\D/g, '');
@@ -125,25 +127,159 @@ if (peerIdInput) {
 }
 
 function setupConnection() {
+    isConnecting = false;
+    isManualDisconnect = false;
     document.getElementById('connection-area').style.display = 'none';
     document.getElementById('transfer-area').style.display = 'block';
 
     const pill = document.getElementById('conn-pill');
     const pillText = document.getElementById('conn-pill-text');
+    const disconnectBtn = document.getElementById('btn-disconnect');
+
     if (pill && pillText) {
+        pill.classList.remove('ping-good', 'ping-warn', 'ping-bad', 'has-ping');
         pill.classList.add('connected');
         pillText.textContent = 'Terhubung';
     }
+    if (disconnectBtn) disconnectBtn.style.display = 'inline-flex';
 
     showToast("Berhasil Terhubung!");
     window.history.replaceState({}, document.title, window.location.pathname);
 
     conn.on('data', handleIncomingData);
     conn.on('close', () => {
-        releaseWakeLock();
-        showToast("Teman terputus.");
-        setTimeout(() => location.reload(), 2000);
+        if (!isManualDisconnect) {
+            resetSessionToIdle("Koneksi dengan teman terputus.");
+        }
     });
+
+    startPingMonitor();
+}
+
+function startPingMonitor() {
+    stopPingMonitor();
+
+    const sendPing = () => {
+        if (!conn || !conn.open) return;
+        // Hindari mengirim ping saat buffer transfer sedang padat agar akurasi terjaga
+        if (conn.dataChannel && conn.dataChannel.bufferedAmount > 65536) return;
+        try {
+            conn.send({ type: 'ping', ts: performance.now() });
+        } catch (err) {}
+    };
+
+    // Kirim ping pertama segera setelah terhubung, lalu tiap 3 detik
+    setTimeout(sendPing, 400);
+    pingInterval = setInterval(sendPing, 3000);
+}
+
+function stopPingMonitor() {
+    if (pingInterval) {
+        clearInterval(pingInterval);
+        pingInterval = null;
+    }
+    const pill = document.getElementById('conn-pill');
+    const pingBadge = document.getElementById('ping-badge');
+    if (pill) pill.classList.remove('has-ping', 'ping-good', 'ping-warn', 'ping-bad');
+    if (pingBadge) pingBadge.textContent = '';
+}
+
+function updatePingUI(rttMs) {
+    const pill = document.getElementById('conn-pill');
+    const pingBadge = document.getElementById('ping-badge');
+    if (!pill || !pingBadge) return;
+
+    pingBadge.textContent = `${rttMs} ms`;
+    pill.classList.add('has-ping');
+    pill.classList.remove('ping-good', 'ping-warn', 'ping-bad');
+
+    if (rttMs < 80) {
+        pill.classList.add('ping-good');
+    } else if (rttMs <= 200) {
+        pill.classList.add('ping-warn');
+    } else {
+        pill.classList.add('ping-bad');
+    }
+}
+
+function disconnectPeer() {
+    if (!conn) return;
+
+    const isTransferActive = document.getElementById('progress-container').style.display === 'block';
+    const message = isTransferActive
+        ? "Transfer berkas sedang berjalan. Yakin ingin memutuskan koneksi?"
+        : "Putuskan koneksi dengan perangkat ini?";
+
+    if (!confirm(message)) return;
+
+    isManualDisconnect = true;
+    try {
+        if (conn.open) conn.send({ type: 'disconnect' });
+        conn.close();
+    } catch (err) {}
+
+    resetSessionToIdle("Koneksi diputuskan.");
+}
+
+function resetSessionToIdle(toastMessage) {
+    stopPingMonitor();
+    releaseWakeLock();
+
+    // Hentikan pengiriman / penerimaan yang mungkin sedang berjalan
+    isCancelled = true;
+    receiveBuffer = [];
+    receivedSize = 0;
+    incomingFileInfo = null;
+    resetUIAfterSend();
+
+    // Tutup pratinjau & bersihkan memori berkas sesi sebelumnya
+    if (typeof closePreviewModal === 'function') closePreviewModal();
+    if (typeof receivedFilesStore !== 'undefined') {
+        receivedFilesStore.forEach(item => URL.revokeObjectURL(item.url));
+        receivedFilesStore.clear();
+    }
+
+    // Hentikan Screen Share jika sedang aktif
+    if (typeof localStream !== 'undefined' && localStream) {
+        localStream.getTracks().forEach(track => track.stop());
+        localStream = null;
+    }
+    if (typeof currentCall !== 'undefined' && currentCall) {
+        try { currentCall.close(); } catch (err) {}
+        currentCall = null;
+    }
+    if (typeof closeScreenShare === 'function') closeScreenShare();
+    const shareBtn = document.getElementById('btn-screenshare');
+    if (shareBtn) {
+        shareBtn.classList.remove('active-share');
+        shareBtn.innerHTML = `${ICONS.desktop} <span class="btn-header-label">Layar</span>`;
+    }
+
+    // Reset riwayat sesi & input ID
+    const logEl = document.getElementById('transfer-log');
+    if (logEl) {
+        logEl.innerHTML = `<li class="log-empty" id="empty-log">Belum ada aktivitas transfer pada sesi ini.</li>`;
+    }
+    const peerInput = document.getElementById('peer-id-input');
+    if (peerInput) peerInput.value = '';
+
+    // Kembalikan tampilan ke halaman koneksi
+    conn = null;
+    isConnecting = false;
+    document.getElementById('transfer-area').style.display = 'none';
+    document.getElementById('connection-area').style.display = 'block';
+
+    const pill = document.getElementById('conn-pill');
+    const pillText = document.getElementById('conn-pill-text');
+    const disconnectBtn = document.getElementById('btn-disconnect');
+
+    if (pill && pillText) {
+        pill.classList.remove('connected', 'has-ping', 'ping-good', 'ping-warn', 'ping-bad');
+        pillText.textContent = 'Siaga';
+    }
+    if (disconnectBtn) disconnectBtn.style.display = 'none';
+
+    if (toastMessage) showToast(toastMessage);
 }
 
 function toggleQR() {
@@ -176,7 +312,24 @@ let rcvLastUpdate = 0;
 let rcvBytesSinceLastUpdate = 0;
 
 function handleIncomingData(data) {
-    if (data.type === 'cancel') {
+    if (data.type === 'ping') {
+        if (conn && conn.open) conn.send({ type: 'pong', ts: data.ts });
+        return;
+    }
+    else if (data.type === 'pong') {
+        const rtt = Math.max(1, Math.round(performance.now() - data.ts));
+        updatePingUI(rtt);
+        return;
+    }
+    else if (data.type === 'disconnect') {
+        isManualDisconnect = true;
+        if (conn) {
+            try { conn.close(); } catch (err) {}
+        }
+        resetSessionToIdle("Teman memutuskan koneksi.");
+        return;
+    }
+    else if (data.type === 'cancel') {
         receiveBuffer = [];
         receivedSize = 0;
         document.getElementById('progress-container').style.display = 'none';
@@ -865,10 +1018,11 @@ document.addEventListener('keydown', (e) => {
 
 // --- 7. CLEANUP SAAT HALAMAN DITUTUP ---
 window.addEventListener('beforeunload', () => {
+    stopPingMonitor();
     receivedFilesStore.forEach(item => URL.revokeObjectURL(item.url));
     receivedFilesStore.clear();
     if (conn && conn.open) {
-        conn.send({ type: 'cancel' });
+        conn.send({ type: 'disconnect' });
         conn.close();
     }
     if (peer && !peer.destroyed) {

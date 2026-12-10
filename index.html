@@ -34,9 +34,10 @@
             </div>
 
             <div class="header-actions">
-                <span class="conn-pill" id="conn-pill">
+                <span class="conn-pill" id="conn-pill" title="Status koneksi & latensi">
                     <span class="conn-dot"></span>
                     <span id="conn-pill-text">Siaga</span>
+                    <span class="ping-badge" id="ping-badge"></span>
                 </span>
 
                 <button class="btn-header" onclick="toggleScreenShare()" id="btn-screenshare" title="Bagikan Layar">
@@ -46,6 +47,14 @@
                         <path d="M12 17v4"/>
                     </svg>
                     <span class="btn-header-label">Layar</span>
+                </button>
+
+                <button class="btn-header btn-header-danger" onclick="disconnectPeer()" id="btn-disconnect" title="Putuskan Koneksi" style="display: none;">
+                    <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+                        <line x1="12" y1="2" x2="12" y2="12"/>
+                    </svg>
+                    <span class="btn-header-label">Putus</span>
                 </button>
 
                 <button class="theme-btn" id="theme-toggle" title="Ganti Tema" aria-label="Ganti Tema"></button>

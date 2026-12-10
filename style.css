@@ -1494,3 +1494,78 @@ html, body {
         padding: 10px;
     }
 }
+
+/* =========================================================
+   TAHAP 3: INDIKATOR PING (ms) & TOMBOL PUTUSKAN KONEKSI
+   ========================================================= */
+.ping-badge {
+    display: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding-left: 6px;
+    margin-left: 2px;
+    border-left: 1px solid currentColor;
+    opacity: 0.9;
+}
+
+.conn-pill.connected.has-ping .ping-badge {
+    display: inline-block;
+}
+
+.conn-pill.ping-good {
+    background: var(--success-soft);
+    color: var(--success);
+}
+.conn-pill.ping-good .conn-dot {
+    background: var(--success);
+}
+
+.conn-pill.ping-warn {
+    background: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+}
+[data-theme="dark"] .conn-pill.ping-warn {
+    color: #fbbf24;
+}
+.conn-pill.ping-warn .conn-dot {
+    background: #f59e0b;
+}
+
+.conn-pill.ping-bad {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+.conn-pill.ping-bad .conn-dot {
+    background: var(--danger);
+}
+
+.btn-header-danger {
+    border-color: var(--border-color);
+    color: var(--danger);
+}
+
+.btn-header-danger:hover {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+/* Ringkas header di smartphone agar semua tombol muat rapi */
+@media (max-width: 520px) {
+    .conn-pill {
+        padding: 5px 8px;
+        gap: 5px;
+    }
+
+    .conn-pill.connected.has-ping #conn-pill-text {
+        display: none;
+    }
+
+    .conn-pill.connected.has-ping .ping-badge {
+        border-left: none;
+        padding-left: 0;
+        margin-left: 0;
+    }
+}
