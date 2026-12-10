@@ -1080,3 +1080,57 @@ body {
 .file-list.sending .btn-clear-queue {
     display: none;
 }
+
+/* =========================================================
+   FIX OVERFLOW LAYAR SMARTPHONE & NAMA FILE PANJANG
+   ========================================================= */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.connect-grid,
+.workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.connect-grid > *,
+.workspace-grid > *,
+.card,
+.file-list,
+.file-item,
+.file-info {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.file-name {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (min-width: 860px) {
+    .connect-grid {
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    }
+
+    .workspace-grid {
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+    }
+}
+
+@media (max-width: 420px) {
+    .speed-btn {
+        font-size: 0.76rem;
+        gap: 4px;
+        padding: 0.5rem 0.25rem;
+    }
+
+    .btn {
+        font-size: 0.85rem;
+        padding: 0.78rem 0.75rem;
+    }
+}
