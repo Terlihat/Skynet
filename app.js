@@ -127,6 +127,14 @@ if (peerIdInput) {
 function setupConnection() {
     document.getElementById('connection-area').style.display = 'none';
     document.getElementById('transfer-area').style.display = 'block';
+
+    const pill = document.getElementById('conn-pill');
+    const pillText = document.getElementById('conn-pill-text');
+    if (pill && pillText) {
+        pill.classList.add('connected');
+        pillText.textContent = 'Terhubung';
+    }
+
     showToast("Berhasil Terhubung!");
     window.history.replaceState({}, document.title, window.location.pathname);
 
