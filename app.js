@@ -243,6 +243,31 @@ let currentFileIndex = 0;
 let isCancelled = false;
 let activeObjectUrls = [];
 
+// Pengaturan batas kecepatan transfer (Hemat, Normal, Cepat)
+const SPEED_MODES = {
+    eco:    { badge: '~1 MB/s (Dingin)', mbps: 1,   chunkSize: 32 * 1024,  maxBuffer: 128 * 1024 },
+    normal: { badge: '~2.5 MB/s',        mbps: 2.5, chunkSize: 64 * 1024,  maxBuffer: 256 * 1024 },
+    fast:   { badge: 'Maksimal',         mbps: 0,   chunkSize: 128 * 1024, maxBuffer: 512 * 1024 }
+};
+
+let currentSpeedMode = localStorage.getItem('skynet_speed') || 'normal';
+if (!SPEED_MODES[currentSpeedMode]) currentSpeedMode = 'normal';
+
+function setSpeedMode(mode) {
+    if (!SPEED_MODES[mode]) return;
+    currentSpeedMode = mode;
+    localStorage.setItem('skynet_speed', mode);
+
+    const badge = document.getElementById('speed-mode-badge');
+    if (badge) badge.textContent = SPEED_MODES[mode].badge;
+
+    document.querySelectorAll('#speed-options .speed-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === mode);
+    });
+}
+
+setSpeedMode(currentSpeedMode);
+
 const fileInput = document.getElementById('file-input');
 const fileListDisplay = document.getElementById('file-list');
 const sendBtn = document.getElementById('send-btn');
@@ -356,7 +381,6 @@ function sendFile(file) {
     document.getElementById('progress-container').style.display = 'block';
     document.getElementById('stats-area').style.display = 'flex';
 
-    const CHUNK_SIZE = 1024 * 1024; // 1 MB per chunk
     let offset = 0;
     conn.send({ type: 'meta', name: file.name, size: file.size, mime: file.type });
 
@@ -366,13 +390,19 @@ function sendFile(file) {
 
     function readAndSendNextChunk() {
         if (isCancelled) return;
-        if (conn.dataChannel.bufferedAmount > 1048576) {
-            setTimeout(readAndSendNextChunk, 10);
+
+        // Baca mode kecepatan terbaru secara real-time (bisa diubah saat transfer berlangsung)
+        const mode = SPEED_MODES[currentSpeedMode] || SPEED_MODES.normal;
+
+        if (conn.dataChannel.bufferedAmount > mode.maxBuffer) {
+            setTimeout(readAndSendNextChunk, 25);
             return;
         }
 
-        const slice = file.slice(offset, offset + CHUNK_SIZE);
+        const chunkStart = performance.now();
+        const slice = file.slice(offset, offset + mode.chunkSize);
         const reader = new FileReader();
+
         reader.onload = (e) => {
             if (isCancelled) return;
             const chunkData = e.target.result;
@@ -392,7 +422,14 @@ function sendFile(file) {
             }
 
             if (offset < file.size) {
-                setTimeout(readAndSendNextChunk, 0);
+                let waitMs = 0;
+                if (mode.mbps > 0) {
+                    const maxBytesPerSec = mode.mbps * 1024 * 1024;
+                    const idealTimeMs = (chunkData.byteLength / maxBytesPerSec) * 1000;
+                    const elapsedMs = performance.now() - chunkStart;
+                    waitMs = Math.max(0, Math.ceil(idealTimeMs - elapsedMs));
+                }
+                setTimeout(readAndSendNextChunk, waitMs);
             } else {
                 conn.send({ type: 'eof' });
                 addToLog(`Terkirim: ${file.name}`, true);
