@@ -240,10 +240,7 @@ function resetSessionToIdle(toastMessage) {
 
     // Tutup pratinjau & bersihkan memori berkas sesi sebelumnya
     if (typeof closePreviewModal === 'function') closePreviewModal();
-    if (typeof receivedFilesStore !== 'undefined') {
-        receivedFilesStore.forEach(item => URL.revokeObjectURL(item.url));
-        receivedFilesStore.clear();
-    }
+    if (typeof clearAllReceivedMemory === 'function') clearAllReceivedMemory();
 
     // Hentikan Screen Share jika sedang aktif
     if (typeof localStream !== 'undefined' && localStream) {
@@ -408,7 +405,9 @@ function handleIncomingData(data) {
             mime: mimeType,
             blob: blob,
             url: blobUrl,
-            downloaded: isAutoDownloadEnabled
+            downloaded: isAutoDownloadEnabled,
+            cleanupTimer: null,
+            pendingCleanup: false
         };
 
         receivedFilesStore.set(receivedItem.id, receivedItem);
@@ -418,12 +417,14 @@ function handleIncomingData(data) {
         if (isAutoDownloadEnabled) {
             updateStats(100, "Tersimpan", "0s");
             triggerUrlDownload(receivedItem.url, receivedItem.name);
+            scheduleRamCleanup(receivedItem.id, 5000);
         } else {
             updateStats(100, "Siap diunduh", "0s");
             showToast(`Berkas masuk: ${receivedItem.name}`);
         }
 
         addReceivedFileToLog(receivedItem);
+        syncAutoDownloadUI();
         releaseWakeLock();
         setTimeout(() => {
             document.getElementById('progress-container').style.display = 'none';
@@ -763,12 +764,29 @@ function resetUIAfterSend() {
 function addToLog(message, isSuccess = true) {
     const emptyLog = document.getElementById('empty-log');
     if (emptyLog) emptyLog.remove();
+
     const li = document.createElement('li');
+    li.className = 'log-status-item';
+
+    const main = document.createElement('div');
+    main.className = 'log-file-main';
+    main.innerHTML = isSuccess ? ICONS.check : ICONS.xmark;
+
     const textSpan = document.createElement('span');
-    textSpan.style.flexGrow = '1';
+    textSpan.className = 'log-status-text';
     textSpan.textContent = message;
-    li.innerHTML = isSuccess ? ICONS.check : ICONS.xmark;
-    li.appendChild(textSpan);
+    main.appendChild(textSpan);
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn-log-delete';
+    deleteBtn.title = 'Hapus dari riwayat';
+    deleteBtn.setAttribute('aria-label', 'Hapus baris riwayat');
+    deleteBtn.innerHTML = PREVIEW_ICONS.trash;
+    deleteBtn.addEventListener('click', () => removeLogRow(li));
+
+    li.appendChild(main);
+    li.appendChild(deleteBtn);
     document.getElementById('transfer-log').prepend(li);
 }
 
@@ -890,24 +908,36 @@ function showCustomAlert(title, message) {
     });
 }
 
-// --- 6B. PRATINJAU & UNDUH MANUAL ---
+// --- 6B. PRATINJAU, UNDUH MANUAL & PEMBERSIH RAM OTOMATIS ---
 const PREVIEW_ICONS = {
     eye: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
-    download: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`
+    download: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+    trash: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`
 };
 
 const receivedFilesStore = new Map();
+let activePreviewFileId = null;
 let isAutoDownloadEnabled = localStorage.getItem('skynet_auto_dl') !== 'false';
 
 const autoDlToggle = document.getElementById('auto-download-toggle');
 const autoDlStatus = document.getElementById('auto-dl-status');
 
+function getBufferedRamBytes() {
+    let total = 0;
+    receivedFilesStore.forEach(item => { total += item.size; });
+    return total;
+}
+
 function syncAutoDownloadUI() {
     if (autoDlToggle) autoDlToggle.checked = isAutoDownloadEnabled;
     if (autoDlStatus) {
-        autoDlStatus.textContent = isAutoDownloadEnabled
-            ? 'Simpan langsung saat file masuk'
+        const baseText = isAutoDownloadEnabled
+            ? 'Simpan langsung & bersihkan RAM otomatis'
             : 'Mode manual — pratinjau & unduh di bawah';
+        const ramBytes = getBufferedRamBytes();
+        autoDlStatus.textContent = ramBytes > 0
+            ? `${baseText} • RAM: ${formatBytes(ramBytes)}`
+            : baseText;
     }
 }
 
@@ -952,6 +982,85 @@ function triggerUrlDownload(url, filename) {
     document.body.appendChild(a);
     a.click();
     setTimeout(() => document.body.removeChild(a), 300);
+}
+
+function removeLogRow(li) {
+    if (li && li.parentNode) {
+        li.remove();
+    }
+    const logEl = document.getElementById('transfer-log');
+    if (logEl && logEl.children.length === 0) {
+        logEl.innerHTML = `<li class="log-empty" id="empty-log">Belum ada aktivitas transfer pada sesi ini.</li>`;
+    }
+}
+
+function scheduleRamCleanup(fileId, delayMs = 5000) {
+    const item = receivedFilesStore.get(fileId);
+    if (!item) return;
+
+    if (item.cleanupTimer) clearTimeout(item.cleanupTimer);
+    item.cleanupTimer = setTimeout(() => {
+        item.cleanupTimer = null;
+        releaseFileMemory(fileId);
+    }, delayMs);
+}
+
+function releaseFileMemory(fileId) {
+    const item = receivedFilesStore.get(fileId);
+    if (!item) return;
+
+    if (activePreviewFileId === fileId) {
+        item.pendingCleanup = true;
+        return;
+    }
+
+    if (item.cleanupTimer) {
+        clearTimeout(item.cleanupTimer);
+        item.cleanupTimer = null;
+    }
+
+    URL.revokeObjectURL(item.url);
+    receivedFilesStore.delete(fileId);
+
+    const li = document.querySelector(`#transfer-log li[data-file-id="${fileId}"]`);
+    if (li) {
+        const pill = li.querySelector('.log-status-pill');
+        if (pill) {
+            pill.classList.add('saved');
+            pill.textContent = 'Tersimpan • RAM bebas';
+        }
+        li.querySelectorAll('.btn-log-action').forEach(btn => btn.remove());
+    }
+
+    syncAutoDownloadUI();
+}
+
+function deleteReceivedItem(fileId, li) {
+    const item = receivedFilesStore.get(fileId);
+    if (item) {
+        item.pendingCleanup = false;
+        if (item.cleanupTimer) {
+            clearTimeout(item.cleanupTimer);
+            item.cleanupTimer = null;
+        }
+        if (activePreviewFileId === fileId) {
+            closePreviewModal();
+        }
+        URL.revokeObjectURL(item.url);
+        receivedFilesStore.delete(fileId);
+        syncAutoDownloadUI();
+    }
+    removeLogRow(li);
+}
+
+function clearAllReceivedMemory() {
+    receivedFilesStore.forEach(item => {
+        if (item.cleanupTimer) clearTimeout(item.cleanupTimer);
+        URL.revokeObjectURL(item.url);
+    });
+    receivedFilesStore.clear();
+    activePreviewFileId = null;
+    syncAutoDownloadUI();
 }
 
 function addReceivedFileToLog(item) {
@@ -1011,6 +1120,15 @@ function addReceivedFileToLog(item) {
     dlBtn.addEventListener('click', () => downloadReceivedItem(item.id));
     actions.appendChild(dlBtn);
 
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn-log-delete';
+    deleteBtn.title = 'Hapus dari riwayat & bebaskan RAM';
+    deleteBtn.setAttribute('aria-label', `Hapus ${item.name}`);
+    deleteBtn.innerHTML = PREVIEW_ICONS.trash;
+    deleteBtn.addEventListener('click', () => deleteReceivedItem(item.id, li));
+    actions.appendChild(deleteBtn);
+
     li.appendChild(main);
     li.appendChild(actions);
     document.getElementById('transfer-log').prepend(li);
@@ -1033,12 +1151,16 @@ function downloadReceivedItem(fileId) {
         const dlBtn = li.querySelector('.btn-log-action.primary');
         if (dlBtn) dlBtn.classList.remove('primary');
     }
+
     showToast(`Mengunduh: ${item.name}`);
+    scheduleRamCleanup(fileId, 5000);
 }
 
 async function openPreviewModal(fileId) {
     const item = receivedFilesStore.get(fileId);
     if (!item) return;
+
+    activePreviewFileId = fileId;
 
     const modal = document.getElementById('preview-modal');
     const titleEl = document.getElementById('preview-title');
@@ -1076,7 +1198,7 @@ async function openPreviewModal(fileId) {
     } else if (item.mime.startsWith('text/')) {
         const pre = document.createElement('pre');
         pre.className = 'preview-text';
-        const MAX_PREVIEW_BYTES = 100 * 1024; // Batas 100 KB agar HP tetap ringan
+        const MAX_PREVIEW_BYTES = 100 * 1024;
         const sliceText = await item.blob.slice(0, MAX_PREVIEW_BYTES).text();
         pre.textContent = item.size > MAX_PREVIEW_BYTES
             ? sliceText + '\n\n--- [Teks dipotong untuk pratinjau cepat. Klik Simpan untuk melihat seluruh isi] ---'
@@ -1092,11 +1214,21 @@ function closePreviewModal() {
     const modal = document.getElementById('preview-modal');
     const bodyEl = document.getElementById('preview-body');
     if (!modal) return;
-    // Hentikan video/audio yang mungkin masih diputar sebelum menutup modal
+
+    const closedFileId = activePreviewFileId;
+    activePreviewFileId = null;
+
     bodyEl.querySelectorAll('video, audio').forEach(media => media.pause());
     bodyEl.innerHTML = '';
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+
+    if (closedFileId) {
+        const item = receivedFilesStore.get(closedFileId);
+        if (item && item.pendingCleanup) {
+            releaseFileMemory(closedFileId);
+        }
+    }
 }
 
 document.addEventListener('keydown', (e) => {
@@ -1113,8 +1245,7 @@ document.addEventListener('keydown', (e) => {
 // --- 7. CLEANUP SAAT HALAMAN DITUTUP ---
 window.addEventListener('beforeunload', () => {
     stopPingMonitor();
-    receivedFilesStore.forEach(item => URL.revokeObjectURL(item.url));
-    receivedFilesStore.clear();
+    clearAllReceivedMemory();
     if (conn && conn.open) {
         conn.send({ type: 'disconnect' });
         conn.close();
