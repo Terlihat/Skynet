@@ -96,7 +96,6 @@ function connectManually() {
 function setupConnection() {
     document.getElementById('connection-area').style.display = 'none';
     document.getElementById('transfer-area').style.display = 'block';
-    document.getElementById('bottom-bar').style.display = 'flex';
     showToast("Berhasil Terhubung!");
     window.history.replaceState({}, document.title, window.location.pathname);
 
@@ -106,22 +105,6 @@ function setupConnection() {
         showToast("Teman terputus.");
         setTimeout(() => location.reload(), 2000);
     });
-}
-
-function switchPage(page) {
-    const pages = ['file', 'chat'];
-    pages.forEach(p => {
-        const area = document.getElementById(p === 'file' ? 'transfer-area' : p + '-area');
-        if (area) area.style.display = (p === page) ? 'block' : 'none';
-        const navBtn = document.getElementById('nav-' + p);
-        if (navBtn) {
-            navBtn.classList.toggle('active', p === page);
-        }
-    });
-    if (page === 'chat') {
-        const box = document.getElementById('chat-box');
-        if (box) box.scrollTop = box.scrollHeight;
-    }
 }
 
 function toggleQR() {
@@ -154,11 +137,7 @@ let rcvLastUpdate = 0;
 let rcvBytesSinceLastUpdate = 0;
 
 function handleIncomingData(data) {
-    if (data.type === 'text') {
-        addChatMessage('Teman', data.content, false);
-        showToast("Pesan obrolan baru masuk!");
-    }
-    else if (data.type === 'cancel') {
+    if (data.type === 'cancel') {
         receiveBuffer = [];
         receivedSize = 0;
         document.getElementById('progress-container').style.display = 'none';
@@ -185,7 +164,6 @@ function handleIncomingData(data) {
                     </div>
                 </div>`;
         });
-        switchPage('file');
     }
     else if (data.type === 'queue_done') {
         setTimeout(() => {
@@ -197,7 +175,6 @@ function handleIncomingData(data) {
         receiveBuffer = [];
         receivedSize = 0;
         requestWakeLock();
-        switchPage('file');
         document.getElementById('progress-container').style.display = 'block';
         document.getElementById('stats-area').style.display = 'flex';
         updateStats(0, "Mulai mengunduh...", "--:--");
@@ -517,36 +494,7 @@ function showToast(msg) {
     setTimeout(() => toast.classList.remove('show'), 3000);
 }
 
-// --- 7. CHAT LOGIC ---
-function addChatMessage(sender, text, isMe) {
-    const chatBox = document.getElementById('chat-box');
-    if (!chatBox) return;
-    const msgDiv = document.createElement('div');
-    msgDiv.style.background = isMe ? 'var(--primary-dark)' : '#374151';
-    msgDiv.style.color = '#fff';
-    msgDiv.style.padding = '10px 14px';
-    msgDiv.style.borderRadius = '14px';
-    msgDiv.style.maxWidth = '80%';
-    msgDiv.style.alignSelf = isMe ? 'flex-end' : 'flex-start';
-    msgDiv.style.wordBreak = 'break-word';
-    msgDiv.style.textAlign = 'left';
-    msgDiv.style.boxShadow = '0 2px 4px rgba(0,0,0,0.08)';
-
-    const senderEl = document.createElement('strong');
-    senderEl.style.fontSize = '0.78em';
-    senderEl.style.opacity = '0.8';
-    senderEl.style.display = 'block';
-    senderEl.style.marginBottom = '3px';
-    senderEl.textContent = sender;
-
-    const textNode = document.createTextNode(text);
-    msgDiv.appendChild(senderEl);
-    msgDiv.appendChild(textNode);
-
-    chatBox.appendChild(msgDiv);
-    chatBox.scrollTop = chatBox.scrollHeight;
-}
-
+// --- 7. CLEANUP SAAT HALAMAN DITUTUP ---
 window.addEventListener('beforeunload', () => {
     if (conn && conn.open) {
         conn.send({ type: 'cancel' });
@@ -555,21 +503,6 @@ window.addEventListener('beforeunload', () => {
     if (peer && !peer.destroyed) {
         peer.destroy();
     }
-});
-
-document.getElementById('btn-send-chat').addEventListener('click', () => {
-    const chatInput = document.getElementById('chat-input');
-    const text = chatInput.value.trim();
-    if (!conn) { showToast("Belum terhubung!"); return; }
-    if (text !== "") {
-        conn.send({ type: 'text', content: text });
-        addChatMessage('Anda', text, true);
-        chatInput.value = "";
-    }
-});
-
-document.getElementById('chat-input').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') document.getElementById('btn-send-chat').click();
 });
 
 // --- 8. SCREEN SHARE ---
