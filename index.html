@@ -267,6 +267,21 @@
                             <p class="card-sub">Daftar berkas terkirim &amp; diterima</p>
                         </div>
                     </div>
+
+                    <!-- SAKELAR UNDUH OTOMATIS -->
+                    <div class="auto-dl-bar">
+                        <label class="toggle-wrap" for="auto-download-toggle">
+                            <span class="toggle-text">
+                                <strong>Unduh Otomatis</strong>
+                                <small id="auto-dl-status">Simpan langsung saat file masuk</small>
+                            </span>
+                            <span class="switch">
+                                <input type="checkbox" id="auto-download-toggle" checked>
+                                <span class="switch-slider"></span>
+                            </span>
+                        </label>
+                    </div>
+
                     <div class="log-scroll">
                         <ul class="log-list" id="transfer-log">
                             <li class="log-empty" id="empty-log">Belum ada aktivitas transfer pada sesi ini.</li>
@@ -302,6 +317,36 @@
             </div>
         </div>
         <video id="live-video" autoplay playsinline></video>
+    </div>
+
+    <!-- MODAL PRATINJAU BERKAS -->
+    <div id="preview-modal" class="preview-modal" aria-hidden="true">
+        <div class="preview-backdrop" onclick="closePreviewModal()"></div>
+        <div class="preview-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+            <div class="preview-header">
+                <div class="preview-meta">
+                    <h4 id="preview-title">Pratinjau Berkas</h4>
+                    <span id="preview-subtitle">0 KB</span>
+                </div>
+                <div class="preview-actions">
+                    <button type="button" class="btn-preview-dl" id="preview-download-btn">
+                        <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span>Simpan</span>
+                    </button>
+                    <button type="button" class="btn-preview-close" onclick="closePreviewModal()" title="Tutup" aria-label="Tutup">
+                        <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18"/>
+                            <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div class="preview-body" id="preview-body"></div>
+        </div>
     </div>
 
     <div id="toast">Notifikasi</div>

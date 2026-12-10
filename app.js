@@ -239,12 +239,32 @@ function handleIncomingData(data) {
         }
     }
     else if (data.type === 'eof') {
-        updateStats(100, "Menyimpan...", "0s");
-        const blob = new Blob(receiveBuffer, { type: incomingFileInfo.mime });
-        downloadFile(blob, incomingFileInfo.name);
+        const mimeType = detectMimeType(incomingFileInfo.name, incomingFileInfo.mime);
+        const blob = new Blob(receiveBuffer, { type: mimeType });
+        const blobUrl = URL.createObjectURL(blob);
+        const receivedItem = {
+            id: Date.now() + Math.random().toString(36).slice(2, 7),
+            name: incomingFileInfo.name,
+            size: incomingFileInfo.size || blob.size,
+            mime: mimeType,
+            blob: blob,
+            url: blobUrl,
+            downloaded: isAutoDownloadEnabled
+        };
+
+        receivedFilesStore.set(receivedItem.id, receivedItem);
         receiveBuffer = [];
         receivedSize = 0;
-        addToLog(`Diterima: ${incomingFileInfo.name}`, true);
+
+        if (isAutoDownloadEnabled) {
+            updateStats(100, "Tersimpan", "0s");
+            triggerUrlDownload(receivedItem.url, receivedItem.name);
+        } else {
+            updateStats(100, "Siap diunduh", "0s");
+            showToast(`Berkas masuk: ${receivedItem.name}`);
+        }
+
+        addReceivedFileToLog(receivedItem);
         releaseWakeLock();
         setTimeout(() => {
             document.getElementById('progress-container').style.display = 'none';
@@ -630,8 +650,223 @@ function showToast(msg) {
     setTimeout(() => toast.classList.remove('show'), 3000);
 }
 
+// --- 6B. PRATINJAU & UNDUH MANUAL ---
+const PREVIEW_ICONS = {
+    eye: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    download: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`
+};
+
+const receivedFilesStore = new Map();
+let isAutoDownloadEnabled = localStorage.getItem('skynet_auto_dl') !== 'false';
+
+const autoDlToggle = document.getElementById('auto-download-toggle');
+const autoDlStatus = document.getElementById('auto-dl-status');
+
+function syncAutoDownloadUI() {
+    if (autoDlToggle) autoDlToggle.checked = isAutoDownloadEnabled;
+    if (autoDlStatus) {
+        autoDlStatus.textContent = isAutoDownloadEnabled
+            ? 'Simpan langsung saat file masuk'
+            : 'Mode manual — pratinjau & unduh di bawah';
+    }
+}
+
+if (autoDlToggle) {
+    autoDlToggle.addEventListener('change', (e) => {
+        isAutoDownloadEnabled = e.target.checked;
+        localStorage.setItem('skynet_auto_dl', String(isAutoDownloadEnabled));
+        syncAutoDownloadUI();
+        showToast(isAutoDownloadEnabled ? 'Unduh otomatis aktif' : 'Mode unduh manual aktif');
+    });
+}
+syncAutoDownloadUI();
+
+function detectMimeType(filename, rawMime) {
+    if (rawMime) return rawMime;
+    const ext = (filename.split('.').pop() || '').toLowerCase();
+    const map = {
+        jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+        mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+        pdf: 'application/pdf',
+        txt: 'text/plain', md: 'text/plain', json: 'text/plain',
+        csv: 'text/plain', log: 'text/plain', xml: 'text/plain'
+    };
+    return map[ext] || 'application/octet-stream';
+}
+
+function isPreviewableMime(mime) {
+    return mime.startsWith('image/') ||
+           mime.startsWith('video/') ||
+           mime.startsWith('audio/') ||
+           mime === 'application/pdf' ||
+           mime.startsWith('text/');
+}
+
+function triggerUrlDownload(url, filename) {
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => document.body.removeChild(a), 300);
+}
+
+function addReceivedFileToLog(item) {
+    const emptyLog = document.getElementById('empty-log');
+    if (emptyLog) emptyLog.remove();
+
+    const li = document.createElement('li');
+    li.className = 'log-received';
+    li.dataset.fileId = item.id;
+
+    const main = document.createElement('div');
+    main.className = 'log-file-main';
+    main.innerHTML = ICONS.check;
+
+    const textBox = document.createElement('div');
+    textBox.className = 'log-file-text';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'log-file-name';
+    nameEl.textContent = item.name;
+    nameEl.title = item.name;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'log-file-meta';
+
+    const sizeEl = document.createElement('span');
+    sizeEl.textContent = formatBytes(item.size);
+
+    const statusPill = document.createElement('span');
+    statusPill.className = `log-status-pill ${item.downloaded ? 'saved' : ''}`;
+    statusPill.textContent = item.downloaded ? 'Tersimpan' : 'Siap diunduh';
+
+    metaEl.appendChild(sizeEl);
+    metaEl.appendChild(statusPill);
+    textBox.appendChild(nameEl);
+    textBox.appendChild(metaEl);
+    main.appendChild(textBox);
+
+    const actions = document.createElement('div');
+    actions.className = 'log-actions';
+
+    if (isPreviewableMime(item.mime)) {
+        const previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className = 'btn-log-action';
+        previewBtn.title = 'Pratinjau berkas';
+        previewBtn.innerHTML = `${PREVIEW_ICONS.eye}<span>Lihat</span>`;
+        previewBtn.addEventListener('click', () => openPreviewModal(item.id));
+        actions.appendChild(previewBtn);
+    }
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = `btn-log-action ${item.downloaded ? '' : 'primary'}`;
+    dlBtn.title = 'Unduh berkas';
+    dlBtn.innerHTML = `${PREVIEW_ICONS.download}<span>Unduh</span>`;
+    dlBtn.addEventListener('click', () => downloadReceivedItem(item.id));
+    actions.appendChild(dlBtn);
+
+    li.appendChild(main);
+    li.appendChild(actions);
+    document.getElementById('transfer-log').prepend(li);
+}
+
+function downloadReceivedItem(fileId) {
+    const item = receivedFilesStore.get(fileId);
+    if (!item) return;
+
+    triggerUrlDownload(item.url, item.name);
+    item.downloaded = true;
+
+    const li = document.querySelector(`#transfer-log li[data-file-id="${fileId}"]`);
+    if (li) {
+        const pill = li.querySelector('.log-status-pill');
+        if (pill) {
+            pill.classList.add('saved');
+            pill.textContent = 'Tersimpan';
+        }
+        const dlBtn = li.querySelector('.btn-log-action.primary');
+        if (dlBtn) dlBtn.classList.remove('primary');
+    }
+    showToast(`Mengunduh: ${item.name}`);
+}
+
+async function openPreviewModal(fileId) {
+    const item = receivedFilesStore.get(fileId);
+    if (!item) return;
+
+    const modal = document.getElementById('preview-modal');
+    const titleEl = document.getElementById('preview-title');
+    const subEl = document.getElementById('preview-subtitle');
+    const bodyEl = document.getElementById('preview-body');
+    const dlBtn = document.getElementById('preview-download-btn');
+
+    titleEl.textContent = item.name;
+    subEl.textContent = `${formatBytes(item.size)} • ${item.mime}`;
+    bodyEl.innerHTML = '';
+
+    dlBtn.onclick = () => downloadReceivedItem(item.id);
+
+    if (item.mime.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.src = item.url;
+        img.alt = item.name;
+        bodyEl.appendChild(img);
+    } else if (item.mime.startsWith('video/')) {
+        const video = document.createElement('video');
+        video.src = item.url;
+        video.controls = true;
+        video.playsInline = true;
+        bodyEl.appendChild(video);
+    } else if (item.mime.startsWith('audio/')) {
+        const audio = document.createElement('audio');
+        audio.src = item.url;
+        audio.controls = true;
+        bodyEl.appendChild(audio);
+    } else if (item.mime === 'application/pdf') {
+        const iframe = document.createElement('iframe');
+        iframe.src = item.url;
+        iframe.title = item.name;
+        bodyEl.appendChild(iframe);
+    } else if (item.mime.startsWith('text/')) {
+        const pre = document.createElement('pre');
+        pre.className = 'preview-text';
+        const MAX_PREVIEW_BYTES = 100 * 1024; // Batas 100 KB agar HP tetap ringan
+        const sliceText = await item.blob.slice(0, MAX_PREVIEW_BYTES).text();
+        pre.textContent = item.size > MAX_PREVIEW_BYTES
+            ? sliceText + '\n\n--- [Teks dipotong untuk pratinjau cepat. Klik Simpan untuk melihat seluruh isi] ---'
+            : sliceText;
+        bodyEl.appendChild(pre);
+    }
+
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+}
+
+function closePreviewModal() {
+    const modal = document.getElementById('preview-modal');
+    const bodyEl = document.getElementById('preview-body');
+    if (!modal) return;
+    // Hentikan video/audio yang mungkin masih diputar sebelum menutup modal
+    bodyEl.querySelectorAll('video, audio').forEach(media => media.pause());
+    bodyEl.innerHTML = '';
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePreviewModal();
+});
+
 // --- 7. CLEANUP SAAT HALAMAN DITUTUP ---
 window.addEventListener('beforeunload', () => {
+    receivedFilesStore.forEach(item => URL.revokeObjectURL(item.url));
+    receivedFilesStore.clear();
     if (conn && conn.open) {
         conn.send({ type: 'cancel' });
         conn.close();
