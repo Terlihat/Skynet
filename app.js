@@ -202,15 +202,21 @@ function updatePingUI(rttMs) {
     }
 }
 
-function disconnectPeer() {
+async function disconnectPeer() {
     if (!conn) return;
 
     const isTransferActive = document.getElementById('progress-container').style.display === 'block';
-    const message = isTransferActive
-        ? "Transfer berkas sedang berjalan. Yakin ingin memutuskan koneksi?"
-        : "Putuskan koneksi dengan perangkat ini?";
+    const accepted = await showCustomConfirm({
+        title: isTransferActive ? 'Batalkan & Putuskan Koneksi?' : 'Putuskan Koneksi?',
+        message: isTransferActive
+            ? 'Transfer berkas masih berjalan. Jika diputuskan sekarang, pengiriman akan dibatalkan.'
+            : 'Koneksi dengan perangkat ini akan diakhiri dan Anda akan kembali ke halaman awal.',
+        confirmText: 'Ya, Putuskan',
+        cancelText: 'Batal',
+        variant: 'danger'
+    });
 
-    if (!confirm(message)) return;
+    if (!accepted || !conn) return;
 
     isManualDisconnect = true;
     try {
@@ -511,7 +517,12 @@ function handleFiles(files) {
         }
     });
 
-    if (rejectedCount > 0) alert(`${rejectedCount} file diabaikan karena ukurannya melebihi 2 GB.`);
+    if (rejectedCount > 0) {
+        showCustomAlert(
+            'Ukuran Berkas Terlalu Besar',
+            `${rejectedCount} file diabaikan karena ukurannya melebihi batas maksimal 2 GB per berkas.`
+        );
+    }
     if (duplicateCount > 0) showToast(`${duplicateCount} file sudah ada di dalam antrean.`);
 
     renderFileQueue();
@@ -803,6 +814,82 @@ function showToast(msg) {
     setTimeout(() => toast.classList.remove('show'), 3000);
 }
 
+// --- CUSTOM DIALOG MODAL (PENGGANTI CONFIRM & ALERT BAWAAN) ---
+const MODAL_ICONS = {
+    danger: `<svg class="svg-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`,
+    primary: `<svg class="svg-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>`,
+    warning: `<svg class="svg-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`
+};
+
+let activeConfirmResolver = null;
+
+function showCustomConfirm({
+    title = 'Konfirmasi',
+    message = '',
+    confirmText = 'Ya, Lanjutkan',
+    cancelText = 'Batal',
+    variant = 'primary',
+    hideCancel = false
+} = {}) {
+    return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        const iconEl = document.getElementById('confirm-icon');
+        const titleEl = document.getElementById('confirm-title');
+        const msgEl = document.getElementById('confirm-message');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const backdrop = document.getElementById('confirm-backdrop');
+
+        if (!modal) {
+            resolve(window.confirm(message));
+            return;
+        }
+
+        // Jika ada modal sebelumnya yang belum tertutup, selesaikan dulu
+        if (activeConfirmResolver) activeConfirmResolver(false);
+        activeConfirmResolver = resolve;
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        okBtn.textContent = confirmText;
+        cancelBtn.textContent = cancelText;
+        cancelBtn.style.display = hideCancel ? 'none' : 'flex';
+
+        iconEl.className = `confirm-icon ${variant === 'danger' ? 'danger' : ''}`;
+        iconEl.innerHTML = MODAL_ICONS[variant] || MODAL_ICONS.primary;
+
+        okBtn.className = `btn ${variant === 'danger' ? 'btn-danger-solid' : 'btn-primary'}`;
+
+        const cleanup = (result) => {
+            modal.classList.remove('open');
+            modal.setAttribute('aria-hidden', 'true');
+            okBtn.onclick = null;
+            cancelBtn.onclick = null;
+            backdrop.onclick = null;
+            activeConfirmResolver = null;
+            resolve(result);
+        };
+
+        okBtn.onclick = () => cleanup(true);
+        cancelBtn.onclick = () => cleanup(false);
+        backdrop.onclick = () => cleanup(false);
+
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+        okBtn.focus();
+    });
+}
+
+function showCustomAlert(title, message) {
+    return showCustomConfirm({
+        title,
+        message,
+        confirmText: 'Mengerti',
+        variant: 'warning',
+        hideCancel: true
+    });
+}
+
 // --- 6B. PRATINJAU & UNDUH MANUAL ---
 const PREVIEW_ICONS = {
     eye: `<svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
@@ -1013,7 +1100,14 @@ function closePreviewModal() {
 }
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closePreviewModal();
+    if (e.key === 'Escape') {
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && confirmModal.classList.contains('open')) {
+            document.getElementById('confirm-cancel-btn').click();
+            return;
+        }
+        closePreviewModal();
+    }
 });
 
 // --- 7. CLEANUP SAAT HALAMAN DITUTUP ---
@@ -1034,8 +1128,15 @@ window.addEventListener('beforeunload', () => {
 let localStream = null;
 let currentCall = null;
 
-peer.on('call', (call) => {
-    const setuju = confirm("Teman ingin membagikan layar perangkatnya. Apakah Anda ingin menontonnya?");
+peer.on('call', async (call) => {
+    const setuju = await showCustomConfirm({
+        title: 'Berbagi Layar Masuk',
+        message: 'Teman ingin membagikan layar perangkatnya kepada Anda. Tampilkan sekarang?',
+        confirmText: 'Tonton Layar',
+        cancelText: 'Tolak',
+        variant: 'primary'
+    });
+
     if (setuju) {
         call.answer();
         currentCall = call;

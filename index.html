@@ -358,6 +358,24 @@
         </div>
     </div>
 
+    <!-- MODAL KONFIRMASI KUSTOM -->
+    <div id="confirm-modal" class="confirm-modal" aria-hidden="true">
+        <div class="confirm-backdrop" id="confirm-backdrop"></div>
+        <div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <div class="confirm-body">
+                <div class="confirm-icon" id="confirm-icon"></div>
+                <div class="confirm-content">
+                    <h4 id="confirm-title">Konfirmasi</h4>
+                    <p id="confirm-message">Apakah Anda yakin ingin melanjutkan?</p>
+                </div>
+            </div>
+            <div class="confirm-footer">
+                <button type="button" class="btn btn-outline" id="confirm-cancel-btn">Batal</button>
+                <button type="button" class="btn btn-primary" id="confirm-ok-btn">Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast">Notifikasi</div>
     <script src="app.js"></script>
 </body>
