@@ -51,6 +51,7 @@ let peer = null;
 let conn = null;
 let myIdStr = "";
 let qrGenerated = false;
+let isConnecting = false;
 
 const urlParams = new URLSearchParams(window.location.search);
 const autoConnectId = urlParams.get('connect');
@@ -85,12 +86,42 @@ function connectToPeer(targetId) {
 }
 
 function connectManually() {
+    if (isConnecting) return;
     const inputField = document.getElementById('peer-id-input');
     const targetId = inputField.value.trim();
-    if (!targetId) { showToast("Masukkan ID terlebih dahulu!"); return; }
-    if (targetId === myIdStr) { showToast("Tidak bisa konek ke ID sendiri!"); return; }
+
+    if (targetId.length !== 4) {
+        showToast("Masukkan 4 digit ID teman!");
+        return;
+    }
+    if (targetId === myIdStr) {
+        showToast("Tidak bisa konek ke ID sendiri!");
+        return;
+    }
+
+    isConnecting = true;
+    inputField.blur();
     showToast("Menghubungkan ke " + targetId + "...");
     connectToPeer(targetId);
+
+    setTimeout(() => { isConnecting = false; }, 3000);
+}
+
+const peerIdInput = document.getElementById('peer-id-input');
+if (peerIdInput) {
+    peerIdInput.addEventListener('input', (e) => {
+        e.target.value = e.target.value.replace(/\D/g, '');
+        if (e.target.value.length === 4) {
+            connectManually();
+        }
+    });
+
+    peerIdInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            connectManually();
+        }
+    });
 }
 
 function setupConnection() {
