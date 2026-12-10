@@ -257,7 +257,9 @@ function handleIncomingData(data) {
 let filesQueue = [];
 let currentFileIndex = 0;
 let isCancelled = false;
-let activeObjectUrls = [];
+const filePreviewUrls = new Map();
+
+const REMOVE_ICON_SVG = `<svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
 
 // Pengaturan batas kecepatan transfer (Hemat, Normal, Cepat)
 const SPEED_MODES = {
@@ -295,59 +297,150 @@ const dropUI = document.getElementById('drop-ui');
     dropZone.addEventListener(e, (ev) => { ev.preventDefault(); ev.stopPropagation(); }, false)
 );
 ['dragenter', 'dragover'].forEach(e =>
-    dropZone.addEventListener(e, () => dropUI.classList.add('dragover'), false)
+    dropZone.addEventListener(e, () => {
+        if (!fileInput.disabled) dropUI.classList.add('dragover');
+    }, false)
 );
 ['dragleave', 'drop'].forEach(e =>
     dropZone.addEventListener(e, () => dropUI.classList.remove('dragover'), false)
 );
 dropZone.addEventListener('drop', (e) => {
-    if (!(sendBtn.disabled && filesQueue.length > 0)) handleFiles(e.dataTransfer.files);
+    if (!fileInput.disabled) handleFiles(e.dataTransfer.files);
 });
-fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+fileInput.addEventListener('change', (e) => {
+    handleFiles(e.target.files);
+    e.target.value = ""; // Reset input agar file yang sama bisa dipilih ulang jika dihapus
+});
 
 function handleFiles(files) {
-    activeObjectUrls.forEach(url => URL.revokeObjectURL(url));
-    activeObjectUrls = [];
     const rawFiles = Array.from(files);
-    filesQueue = [];
     const MAX_SIZE = 2 * 1024 * 1024 * 1024;
     let rejectedCount = 0;
+    let duplicateCount = 0;
 
     rawFiles.forEach(f => {
-        if (f.size > MAX_SIZE) { rejectedCount++; }
-        else { filesQueue.push(f); }
+        if (f.size > MAX_SIZE) {
+            rejectedCount++;
+            return;
+        }
+        const isDuplicate = filesQueue.some(existing =>
+            existing.name === f.name &&
+            existing.size === f.size &&
+            existing.lastModified === f.lastModified
+        );
+        if (isDuplicate) {
+            duplicateCount++;
+            return;
+        }
+        filesQueue.push(f);
+        if (f.type.startsWith('image/')) {
+            filePreviewUrls.set(f, URL.createObjectURL(f));
+        }
     });
 
     if (rejectedCount > 0) alert(`${rejectedCount} file diabaikan karena ukurannya melebihi 2 GB.`);
+    if (duplicateCount > 0) showToast(`${duplicateCount} file sudah ada di dalam antrean.`);
 
-    if (filesQueue.length > 0) {
-        fileListDisplay.style.display = 'block';
-        fileListDisplay.innerHTML = "";
-        filesQueue.forEach(f => {
-            let thumbHtml = `<div class="file-thumb">${ICONS.file}</div>`;
-            if (f.type.startsWith('image/')) {
-                const imgUrl = URL.createObjectURL(f);
-                activeObjectUrls.push(imgUrl);
-                thumbHtml = `<img src="${imgUrl}" class="file-thumb" alt="preview">`;
-            }
-            const nameDiv = document.createElement('div');
-            nameDiv.className = 'file-name';
-            nameDiv.textContent = f.name;
-            fileListDisplay.innerHTML += `
-                <div class="file-item">
-                    ${thumbHtml}
-                    <div class="file-info">
-                        ${nameDiv.outerHTML}
-                        <div class="file-size">${formatBytes(f.size)}</div>
-                    </div>
-                </div>`;
-        });
-        sendBtn.disabled = false;
-        sendBtn.innerHTML = `${ICONS.upload} <span>Kirim ${filesQueue.length} File</span>`;
-    } else {
+    renderFileQueue();
+}
+
+function renderFileQueue() {
+    if (filesQueue.length === 0) {
         fileListDisplay.style.display = 'none';
+        fileListDisplay.innerHTML = "";
         sendBtn.disabled = true;
+        sendBtn.innerHTML = `${ICONS.upload} <span>Kirim File</span>`;
+        return;
     }
+
+    const totalSize = filesQueue.reduce((sum, f) => sum + f.size, 0);
+    fileListDisplay.style.display = 'block';
+    fileListDisplay.innerHTML = "";
+
+    // Header antrean (jumlah + total ukuran + tombol hapus semua)
+    const header = document.createElement('div');
+    header.className = 'queue-header queue-header-split';
+
+    const summary = document.createElement('span');
+    summary.className = 'queue-summary';
+    summary.textContent = `Antrean: ${filesQueue.length} file (${formatBytes(totalSize)})`;
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'btn-clear-queue';
+    clearBtn.textContent = 'Hapus Semua';
+    clearBtn.addEventListener('click', clearFileQueue);
+
+    header.appendChild(summary);
+    header.appendChild(clearBtn);
+    fileListDisplay.appendChild(header);
+
+    // Daftar tiap berkas
+    filesQueue.forEach((f, idx) => {
+        const item = document.createElement('div');
+        item.className = 'file-item';
+
+        const imgUrl = filePreviewUrls.get(f);
+        if (imgUrl) {
+            const img = document.createElement('img');
+            img.src = imgUrl;
+            img.className = 'file-thumb';
+            img.alt = 'preview';
+            item.appendChild(img);
+        } else {
+            const thumb = document.createElement('div');
+            thumb.className = 'file-thumb';
+            thumb.innerHTML = ICONS.file;
+            item.appendChild(thumb);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'file-info';
+
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'file-name';
+        nameDiv.textContent = f.name;
+
+        const sizeDiv = document.createElement('div');
+        sizeDiv.className = 'file-size';
+        sizeDiv.textContent = formatBytes(f.size);
+
+        info.appendChild(nameDiv);
+        info.appendChild(sizeDiv);
+        item.appendChild(info);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn-remove-file';
+        removeBtn.title = 'Hapus dari antrean';
+        removeBtn.setAttribute('aria-label', `Hapus ${f.name}`);
+        removeBtn.innerHTML = REMOVE_ICON_SVG;
+        removeBtn.addEventListener('click', () => removeFileFromQueue(idx));
+        item.appendChild(removeBtn);
+
+        fileListDisplay.appendChild(item);
+    });
+
+    sendBtn.disabled = false;
+    sendBtn.innerHTML = `${ICONS.upload} <span>Kirim ${filesQueue.length} File (${formatBytes(totalSize)})</span>`;
+}
+
+function removeFileFromQueue(index) {
+    if (fileInput.disabled) return;
+    const [removed] = filesQueue.splice(index, 1);
+    if (removed && filePreviewUrls.has(removed)) {
+        URL.revokeObjectURL(filePreviewUrls.get(removed));
+        filePreviewUrls.delete(removed);
+    }
+    renderFileQueue();
+}
+
+function clearFileQueue() {
+    if (fileInput.disabled) return;
+    filePreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    filePreviewUrls.clear();
+    filesQueue = [];
+    renderFileQueue();
 }
 
 sendBtn.addEventListener('click', () => {
@@ -356,6 +449,7 @@ sendBtn.addEventListener('click', () => {
     sendBtn.style.display = 'none';
     cancelBtn.style.display = 'flex';
     fileInput.disabled = true;
+    fileListDisplay.classList.add('sending');
 
     const queueInfo = filesQueue.map(f => ({ name: f.name, size: f.size }));
     conn.send({ type: 'queue_meta', files: queueInfo });
@@ -471,7 +565,10 @@ function resetUIAfterSend() {
     document.getElementById('progress-bar').style.width = '0%';
     fileInput.value = "";
     fileInput.disabled = false;
+    fileListDisplay.classList.remove('sending');
     fileListDisplay.style.display = 'none';
+    filePreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    filePreviewUrls.clear();
     filesQueue = [];
     sendBtn.style.display = 'flex';
     sendBtn.disabled = true;
